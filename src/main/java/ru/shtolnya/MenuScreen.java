@@ -16,12 +16,16 @@ import java.util.HashMap;
 import java.util.Map;
 
 public class MenuScreen extends Screen {
-    private static final int HEAD = 28, RADIUS = 9, MIN_W = 300, MIN_H = 180;
-    private static final int BG = 0xF2121215, PANEL = 0xFF1B1B20, HOVER = 0xFF26262E,
-            TEXT = 0xFFF2F2F5, MUTED = 0xFF8E8E9A, OFF = 0xFF383842;
+    private static final int HEAD = 32, RADIUS = 12, MIN_W = 320, MIN_H = 190;
+    private static final int BG = 0xEB0D0D11, PANEL = 0xFF16161C, HOVER = 0xFF202028,
+            TEXT = 0xFFF4F4F8, MUTED = 0xFF888896, OFF = 0xFF2E2E38;
 
     private static final String[] TABS = {"Модули", "Стиль"};
     private static final int[] PRESET_HUE = {0, 15, 40, 120, 190, 220, 280, 320};
+
+    private static SmoothFont fontTitle;
+    private static SmoothFont fontRegular;
+    private static SmoothFont fontSmall;
 
     private static int tab = 0;
     private float scroll = 0f, targetScroll = 0f;
@@ -45,6 +49,11 @@ public class MenuScreen extends Screen {
 
     @Override
     protected void init() {
+        if (fontTitle == null) {
+            fontTitle = new SmoothFont(11, true);
+            fontRegular = new SmoothFont(9, false);
+            fontSmall = new SmoothFont(8, false);
+        }
         Style.Data d = Style.data;
         d.w = Math.max(MIN_W, Math.min(d.w, width - 10));
         d.h = Math.max(MIN_H, Math.min(d.h, height - 10));
@@ -86,7 +95,6 @@ public class MenuScreen extends Screen {
                 | (int) (b1 + (b2 - b1) * t);
     }
 
-    /** Гладкий скруглённый прямоугольник через OpenGL. */
     private void round(MatrixStack ms, float x, float y, float w, float h, float r, int color) {
         if (w <= 0 || h <= 0) return;
         r = Math.min(r, Math.min(w, h) / 2f);
@@ -98,8 +106,6 @@ public class MenuScreen extends Screen {
         RenderSystem.enableBlend();
         RenderSystem.disableTexture();
         RenderSystem.defaultBlendFunc();
-        GL11.glEnable(GL11.GL_LINE_SMOOTH);
-        GL11.glHint(GL11.GL_LINE_SMOOTH_HINT, GL11.GL_NICEST);
 
         Tessellator tess = Tessellator.getInstance();
         BufferBuilder buf = tess.getBuffer();
@@ -115,8 +121,8 @@ public class MenuScreen extends Screen {
             {x + w - r, y + h - r, 270}
         };
         for (float[] c : corners) {
-            for (int i = 0; i <= 14; i++) {
-                double ang = Math.toRadians(c[2] + i * (90.0 / 14.0));
+            for (int i = 0; i <= 16; i++) {
+                double ang = Math.toRadians(c[2] + i * (90.0 / 16.0));
                 float px = (float) (c[0] + Math.cos(ang) * r);
                 float py = (float) (c[1] - Math.sin(ang) * r);
                 buf.vertex(mat, px, py, 0).color(red, green, blue, a).next();
@@ -125,15 +131,13 @@ public class MenuScreen extends Screen {
         buf.vertex(mat, x + w, y + r, 0).color(red, green, blue, a).next();
         tess.draw();
 
-        GL11.glDisable(GL11.GL_LINE_SMOOTH);
         RenderSystem.enableTexture();
         RenderSystem.disableBlend();
     }
 
-    /** Мягкая тень вокруг окна. */
     private void shadow(MatrixStack ms, float x, float y, float w, float h, float r, int spread, int color) {
         for (int i = 1; i <= spread; i++) {
-            int alpha = (int) (((color >>> 24) & 0xFF) * (1f - (float) i / (spread + 1)) * 0.28f);
+            int alpha = (int) (((color >>> 24) & 0xFF) * (1f - (float) i / (spread + 1)) * 0.25f);
             round(ms, x - i, y - i, w + i * 2, h + i * 2, r + i, (alpha << 24) | (color & 0x00FFFFFF));
         }
     }
@@ -153,69 +157,67 @@ public class MenuScreen extends Screen {
     }
 
     private int cols() { return Style.data.w >= 520 ? 3 : 2; }
-    private int bodyX() { return Style.data.x + 12; }
+    private int bodyX() { return Style.data.x + 14; }
     private int bodyY() { return Style.data.y + HEAD + 26; }
-    private int bodyW() { return Style.data.w - 24; }
-    private int bodyH() { return Style.data.h - HEAD - 26 - 12; }
+    private int bodyW() { return Style.data.w - 28; }
+    private int bodyH() { return Style.data.h - HEAD - 26 - 14; }
     private int cardW() { return (bodyW() - 8 * (cols() - 1)) / cols(); }
     private int cardX(int i) { return bodyX() + (i % cols()) * (cardW() + 8); }
-    private float cardY(int i) { return bodyY() + (i / cols()) * 36 - scroll; }
+    private float cardY(int i) { return bodyY() + (i / cols()) * 38 - scroll; }
 
     private int maxScroll() {
         int rows = (Module.values().length + cols() - 1) / cols();
-        return Math.max(0, rows * 36 - bodyH());
+        return Math.max(0, rows * 38 - bodyH());
     }
     @Override
     public void render(MatrixStack ms, int mouseX, int mouseY, float delta) {
         long now = System.nanoTime();
         float dt = Math.min(0.05f, (now - lastFrame) / 1_000_000_000f);
         lastFrame = now;
-        float speed = 14f * dt;
+        float speed = 15f * dt;
 
-        openAnim = lerp(openAnim, 1f, 16f * dt);
+        openAnim = lerp(openAnim, 1f, 18f * dt);
         tabAnim = lerp(tabAnim, tab, speed);
         scroll = lerp(scroll, targetScroll, 18f * dt);
 
-        renderBackground(ms);
         Style.Data d = Style.data;
         int accent = Style.accent();
 
         ms.push();
         float cx = d.x + d.w / 2f, cy = d.y + d.h / 2f;
-        float sc = 0.94f + 0.06f * openAnim;
+        float sc = 0.95f + 0.05f * openAnim;
         ms.translate(cx, cy, 0);
         ms.scale(sc, sc, 1f);
         ms.translate(-cx, -cy, 0);
 
-        shadow(ms, d.x, d.y, d.w, d.h, RADIUS, 8, 0xFF000000);
-        round(ms, d.x - 1, d.y - 1, d.w + 2, d.h + 2, RADIUS + 1, Style.withAlpha(accent, 0x55));
+        shadow(ms, d.x, d.y, d.w, d.h, RADIUS, 10, 0xFF000000);
+        shadow(ms, d.x, d.y, d.w, d.h, RADIUS, 5, Style.withAlpha(accent, 0x60));
+        round(ms, d.x - 1, d.y - 1, d.w + 2, d.h + 2, RADIUS + 1, Style.withAlpha(accent, 0x80));
         round(ms, d.x, d.y, d.w, d.h, RADIUS, BG);
 
-        textRenderer.drawWithShadow(ms, Style.NAME, d.x + 12, d.y + 10, accent);
+        fontTitle.draw(ms, Style.NAME, d.x + 14, d.y + 10, accent);
 
-        int tw0 = textRenderer.getWidth(TABS[0]) + 16;
-        int tw1 = textRenderer.getWidth(TABS[1]) + 16;
-        float indX = lerp(d.x + 70, d.x + 70 + 66, tabAnim);
+        int tw0 = fontRegular.getWidth(TABS[0]) + 20;
+        int tw1 = fontRegular.getWidth(TABS[1]) + 20;
+        float indX = lerp(d.x + 82, d.x + 82 + 72, tabAnim);
         float indW = lerp(tw0, tw1, tabAnim);
-        round(ms, indX, d.y + 6, indW, 16, 6, Style.withAlpha(accent, 0x55));
+        round(ms, indX, d.y + 7, indW, 18, 7, Style.withAlpha(accent, 0x45));
+        round(ms, indX + 6, d.y + 23, indW - 12, 2, 1, accent);
 
         for (int i = 0; i < TABS.length; i++) {
-            int tw = textRenderer.getWidth(TABS[i]) + 16;
-            int tx = d.x + 70 + i * 66;
-            boolean sel = i == tab, hv = in(mouseX, mouseY, tx, d.y + 6, tw, 16);
-            if (!sel && hv) round(ms, tx, d.y + 6, tw, 16, 6, HOVER);
-            textRenderer.drawWithShadow(ms, TABS[i], tx + 8, d.y + 10, sel ? TEXT : MUTED);
+            int tw = fontRegular.getWidth(TABS[i]) + 20;
+            int tx = d.x + 82 + i * 72;
+            boolean sel = i == tab, hv = in(mouseX, mouseY, tx, d.y + 7, tw, 18);
+            if (!sel && hv) round(ms, tx, d.y + 7, tw, 18, 7, HOVER);
+            fontRegular.draw(ms, TABS[i], tx + 10, d.y + 10, sel ? TEXT : MUTED);
         }
-        fill(ms, d.x + 10, d.y + HEAD, d.x + d.w - 10, d.y + HEAD + 1, 0xFF26262C);
+        round(ms, d.x + 12, d.y + HEAD, d.w - 24, 1, 0, 0xFF22222A);
 
         if (tab == 0) renderModules(ms, mouseX, mouseY, accent, speed);
         else renderStyle(ms, mouseX, mouseY, accent, speed);
 
-        int gx = d.x + d.w - 10, gy = d.y + d.h - 10;
-        for (int i = 0; i < 3; i++) {
-            fill(ms, gx + 5 - i * 3, gy + 8, gx + 7 - i * 3, gy + 9, MUTED);
-            fill(ms, gx + 7, gy + 5 - i * 3, gx + 8, gy + 7 - i * 3, MUTED);
-        }
+        round(ms, d.x + d.w - 11, d.y + d.h - 11, 5, 5, 2.5f, MUTED);
+
         ms.pop();
         super.render(ms, mouseX, mouseY, delta);
     }
@@ -225,8 +227,8 @@ public class MenuScreen extends Screen {
         Module[] all = Module.values();
         int on = 0;
         for (Module m : all) if (m.on()) on++;
-        String cnt = "Включено: " + on + " из " + all.length;
-        textRenderer.drawWithShadow(ms, cnt, d.x + 14, d.y + HEAD + 10, MUTED);
+        String cnt = "Активно модулей: " + on + " / " + all.length;
+        fontSmall.draw(ms, cnt, d.x + 15, d.y + HEAD + 9, MUTED);
 
         int top = bodyY(), bottom = bodyY() + bodyH();
         boolean mouseInBody = in(mx, my, bodyX(), top, bodyW(), bodyH());
@@ -235,63 +237,72 @@ public class MenuScreen extends Screen {
         for (int i = 0; i < all.length; i++) {
             int cx = cardX(i);
             float cy = cardY(i);
-            if (cy + 32 < top || cy > bottom) continue;
+            if (cy + 34 < top || cy > bottom) continue;
             Module m = all[i];
 
-            boolean hv = mouseInBody && in(mx, my, cx, cy, cardW(), 32);
+            boolean hv = mouseInBody && in(mx, my, cx, cy, cardW(), 34);
             float hAnim = lerp(hoverAnim.getOrDefault(m, 0f), hv ? 1f : 0f, speed);
             float tAnim = lerp(toggleAnim.getOrDefault(m, m.on() ? 1f : 0f), m.on() ? 1f : 0f, speed);
             hoverAnim.put(m, hAnim);
             toggleAnim.put(m, tAnim);
 
-            round(ms, cx, cy, cardW(), 32, 7, lerpColor(PANEL, HOVER, hAnim));
-            String name = textRenderer.trimToWidth(m.title, cardW() - 46);
-            textRenderer.drawWithShadow(ms, name, cx + 9, cy + 12, lerpColor(MUTED, TEXT, tAnim));
+            if (tAnim > 0.02f) {
+                round(ms, cx - 0.5f, cy - 0.5f, cardW() + 1, 35, 8.5f,
+                        Style.withAlpha(accent, (int) (0x55 * tAnim)));
+            }
+            round(ms, cx, cy, cardW(), 34, 8, lerpColor(PANEL, HOVER, hAnim));
 
-            int sx = cx + cardW() - 30;
-            float sy = cy + 10.5f;
-            round(ms, sx, sy, 22, 11, 5.5f, lerpColor(OFF, accent, tAnim));
-            round(ms, sx + 2 + 10 * tAnim, sy + 2, 7, 7, 3.5f, TEXT);
+            String name = fontRegular.trimToWidth(m.title, cardW() - 48);
+            fontRegular.draw(ms, name, cx + 10, cy + 11, lerpColor(MUTED, TEXT, tAnim));
+
+            int sx = cx + cardW() - 32;
+            float sy = cy + 11f;
+            if (tAnim > 0.05f) {
+                shadow(ms, sx, sy, 22, 12, 6, 3, Style.withAlpha(accent, (int) (0x70 * tAnim)));
+            }
+            round(ms, sx, sy, 22, 12, 6, lerpColor(OFF, accent, tAnim));
+            round(ms, sx + 2 + 10 * tAnim, sy + 2, 8, 8, 4, TEXT);
         }
         disableScissor();
     }
-
     private void renderStyle(MatrixStack ms, int mx, int my, int accent, float speed) {
         Style.Data d = Style.data;
         int x = bodyX(), y = d.y + HEAD + 12, w = bodyW();
         String[] names = {"Оттенок", "Насыщенность", "Яркость"};
         float[] vals = {d.hue, d.sat, d.bri};
         for (int i = 0; i < 3; i++) {
-            int sy = y + i * 24;
-            textRenderer.drawWithShadow(ms, names[i], x, sy, MUTED);
-            int bx = x + 100, bw = w - 100;
+            int sy = y + i * 26;
+            fontRegular.draw(ms, names[i], x, sy - 1, MUTED);
+            int bx = x + 105, bw = w - 105;
             for (int k = 0; k < bw; k++) {
                 float t = k / (float) bw;
                 int c;
                 if (i == 0) c = java.awt.Color.HSBtoRGB(t, d.sat, d.bri);
                 else if (i == 1) c = java.awt.Color.HSBtoRGB(d.hue, t, d.bri);
                 else c = java.awt.Color.HSBtoRGB(d.hue, d.sat, t);
-                fill(ms, bx + k, sy + 1, bx + k + 1, sy + 8, 0xFF000000 | (c & 0xFFFFFF));
+                fill(ms, bx + k, sy + 2, bx + k + 1, sy + 8, 0xFF000000 | (c & 0xFFFFFF));
             }
             float kx = bx + vals[i] * (bw - 1);
-            round(ms, kx - 3, sy - 1, 6, 11, 3f, TEXT);
+            round(ms, kx - 4, sy, 9, 10, 4.5f, TEXT);
         }
 
-        int ry = y + 3 * 24 + 2;
+        int ry = y + 3 * 26 + 4;
         rainbowAnim = lerp(rainbowAnim, d.rainbow ? 1f : 0f, speed);
-        boolean hv = in(mx, my, x, ry, 130, 18);
-        round(ms, x, ry, 130, 18, 6, hv ? HOVER : PANEL);
-        textRenderer.drawWithShadow(ms, "Режим радуга", x + 8, ry + 5, lerpColor(MUTED, TEXT, rainbowAnim));
-        round(ms, x + 102, ry + 3.5f, 22, 11, 5.5f, lerpColor(OFF, accent, rainbowAnim));
-        round(ms, x + 104 + 10 * rainbowAnim, ry + 5.5f, 7, 7, 3.5f, TEXT);
+        boolean hv = in(mx, my, x, ry, 140, 22);
+        round(ms, x, ry, 140, 22, 7, hv ? HOVER : PANEL);
+        fontRegular.draw(ms, "Режим радуга", x + 10, ry + 5, lerpColor(MUTED, TEXT, rainbowAnim));
+        round(ms, x + 110, ry + 5f, 22, 12, 6, lerpColor(OFF, accent, rainbowAnim));
+        round(ms, x + 112 + 10 * rainbowAnim, ry + 7f, 8, 8, 4, TEXT);
 
-        int py = ry + 28;
-        textRenderer.drawWithShadow(ms, "Быстрый выбор", x, py, MUTED);
+        int py = ry + 32;
+        fontSmall.draw(ms, "Быстрый выбор цвета", x, py, MUTED);
         int px = x;
         for (int i = 0; i < PRESET_HUE.length; i++) {
             int c = java.awt.Color.HSBtoRGB(PRESET_HUE[i] / 360.0F, 0.85F, 0.95F) | 0xFF000000;
-            round(ms, px, py + 12, 22, 22, 7, c);
-            if (in(mx, my, px, py + 12, 22, 22)) round(ms, px + 8, py + 20, 6, 6, 3, TEXT);
+            round(ms, px, py + 14, 22, 22, 8, c);
+            if (in(mx, my, px, py + 14, 22, 22)) {
+                round(ms, px + 7, py + 21, 8, 8, 4, TEXT);
+            }
             px += 28;
         }
     }
@@ -301,13 +312,13 @@ public class MenuScreen extends Screen {
         if (button != 0) return super.mouseClicked(mx, my, button);
         Style.Data d = Style.data;
 
-        if (in(mx, my, d.x + d.w - 14, d.y + d.h - 14, 14, 14)) {
+        if (in(mx, my, d.x + d.w - 16, d.y + d.h - 16, 16, 16)) {
             resizing = true;
             return true;
         }
         for (int i = 0; i < TABS.length; i++) {
-            int tw = textRenderer.getWidth(TABS[i]) + 16;
-            if (in(mx, my, d.x + 70 + i * 66, d.y + 6, tw, 16)) {
+            int tw = fontRegular.getWidth(TABS[i]) + 20;
+            if (in(mx, my, d.x + 82 + i * 72, d.y + 7, tw, 18)) {
                 tab = i;
                 scroll = targetScroll = 0f;
                 return true;
@@ -329,31 +340,31 @@ public class MenuScreen extends Screen {
             for (int i = 0; i < all.length; i++) {
                 int cx = cardX(i);
                 float cy = cardY(i);
-                if (cy + 32 < top || cy > bottom) continue;
-                if (in(mx, my, cx, cy, cardW(), 32)) {
+                if (cy + 34 < top || cy > bottom) continue;
+                if (in(mx, my, cx, cy, cardW(), 34)) {
                     all[i].toggle();
                     return true;
                 }
             }
         } else {
             int x = bodyX(), y = d.y + HEAD + 12;
-            int bx = x + 100, bw = bodyW() - 100;
+            int bx = x + 105, bw = bodyW() - 105;
             for (int i = 0; i < 3; i++) {
-                if (in(mx, my, bx - 3, y + i * 24 - 3, bw + 6, 14)) {
+                if (in(mx, my, bx - 4, y + i * 26 - 3, bw + 8, 16)) {
                     slider = i;
                     setSlider(mx);
                     return true;
                 }
             }
-            int ry = y + 3 * 24 + 2;
-            if (in(mx, my, x, ry, 130, 18)) {
+            int ry = y + 3 * 26 + 4;
+            if (in(mx, my, x, ry, 140, 22)) {
                 d.rainbow = !d.rainbow;
                 Style.save();
                 return true;
             }
-            int py = ry + 28, px = x;
+            int py = ry + 32, px = x;
             for (int i = 0; i < PRESET_HUE.length; i++) {
-                if (in(mx, my, px, py + 12, 22, 22)) {
+                if (in(mx, my, px, py + 14, 22, 22)) {
                     d.hue = PRESET_HUE[i] / 360.0F;
                     d.sat = 0.85F;
                     d.bri = 0.95F;
@@ -369,7 +380,7 @@ public class MenuScreen extends Screen {
 
     private void setSlider(double mx) {
         Style.Data d = Style.data;
-        int bx = bodyX() + 100, bw = bodyW() - 100;
+        int bx = bodyX() + 105, bw = bodyW() - 105;
         float v = (float) Math.max(0, Math.min(1, (mx - bx) / (double) (bw - 1)));
         if (slider == 0) d.hue = v;
         else if (slider == 1) d.sat = v;
@@ -414,12 +425,13 @@ public class MenuScreen extends Screen {
     public boolean mouseScrolled(double mx, double my, double amount) {
         if (tab == 0) {
             targetScroll = Math.max(0f, Math.min(maxScroll(), targetScroll - (float) amount * 24f));
-return true;
-}
-return super.mouseScrolled(mx, my, amount);
-}
-@Override
-public boolean isPauseScreen() {
-return false;
-}
+            return true;
+        }
+        return super.mouseScrolled(mx, my, amount);
+    }
+
+    @Override
+    public boolean isPauseScreen() {
+        return false;
+    }
 }
