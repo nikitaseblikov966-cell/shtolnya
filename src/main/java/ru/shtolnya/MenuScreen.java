@@ -414,3 +414,12 @@ public class MenuScreen extends Screen {
     public boolean mouseScrolled(double mx, double my, double amount) {
         if (tab == 0) {
             targetScroll = Math.max(0f, Math.min(maxScroll(), targetScroll - (float) amount * 24f));
+return true;
+}
+return super.mouseScrolled(mx, my, amount);
+}
+@Override
+public boolean isPauseScreen() {
+return false;
+}
+}
