@@ -1,0 +1,2 @@
+{"required":true,"package":"ru.shtolnya.mixin","compatibilityLevel":"JAVA_8",
+"client":["ChatMixin","LookMixin","CameraMixin","FogMixin"],"injectors":{"defaultRequire":1}}

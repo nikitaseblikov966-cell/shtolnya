@@ -1,0 +1,3 @@
+{"schemaVersion":1,"id":"shtolnya","version":"0.1.0","name":"Shtolnya Helper","environment":"client",
+"entrypoints":{"client":["ru.shtolnya.Shtolnya"]},"mixins":["shtolnya.mixins.json"],
+"depends":{"fabricloader":">=0.12","fabric":"*","minecraft":"1.16.5"}}
