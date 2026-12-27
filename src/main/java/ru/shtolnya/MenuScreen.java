@@ -1,9 +1,11 @@
 package ru.shtolnya;
 
+import com.mojang.blaze3d.systems.RenderSystem;
+import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.client.util.Window;
 import net.minecraft.client.util.math.MatrixStack;
 import net.minecraft.text.LiteralText;
-import org.lwjgl.opengl.GL11;
 
 public class MenuScreen extends Screen {
     private static final int HEAD = 26, RADIUS = 6, MIN_W = 300, MIN_H = 180;
@@ -62,16 +64,19 @@ public class MenuScreen extends Screen {
         fill(ms, x, y + r, x + w, y + h - r, color);
     }
 
-    private void scissor(int x, int y, int w, int h) {
-        double scale = client.getWindow().getScaleFactor();
-        int fbHeight = client.getWindow().getFramebufferHeight();
-        GL11.glEnable(GL11.GL_SCISSOR_TEST);
-        GL11.glScissor(
-                (int) (x * scale),
-                (int) (fbHeight - (y + h) * scale),
-                (int) Math.max(0, w * scale),
-                (int) Math.max(0, h * scale)
-        );
+    /** Включает OpenGL Scissor с учётом масштаба интерфейса. */
+    private void enableScissor(int x, int y, int w, int h) {
+        Window win = MinecraftClient.getInstance().getWindow();
+        double scale = win.getScaleFactor();
+        int sx = (int) (x * scale);
+        int sy = (int) (win.getFramebufferHeight() - (y + h) * scale);
+        int sw = (int) Math.max(0, w * scale);
+        int sh = (int) Math.max(0, h * scale);
+        RenderSystem.enableScissor(sx, sy, sw, sh);
+    }
+
+    private void disableScissor() {
+        RenderSystem.disableScissor();
     }
 
     private int cols() { return Style.data.w >= 520 ? 3 : 2; }
@@ -127,15 +132,15 @@ public class MenuScreen extends Screen {
         String cnt = "Включено: " + on + " из " + all.length;
         textRenderer.drawWithShadow(ms, cnt, d.x + 14, d.y + HEAD + 10, MUTED);
 
-        int bx = bodyX(), by = bodyY(), bw = bodyW(), bh = bodyH();
-        boolean inBody = in(mx, my, bx, by, bw, bh);
+        int top = bodyY(), bottom = bodyY() + bodyH();
+        boolean mouseInBody = in(mx, my, bodyX(), top, bodyW(), bodyH());
 
-        scissor(bx, by, bw, bh);
+        enableScissor(bodyX(), top, bodyW(), bodyH());
         for (int i = 0; i < all.length; i++) {
             int cx = cardX(i), cy = cardY(i);
-            if (cy + 32 < by || cy > by + bh) continue;
+            if (cy + 32 < top || cy > bottom) continue;
             Module m = all[i];
-            boolean hv = inBody && in(mx, my, cx, cy, cardW(), 32);
+            boolean hv = mouseInBody && in(mx, my, cx, cy, cardW(), 32);
             round(ms, cx, cy, cardW(), 32, 5, hv ? HOVER : PANEL);
             String name = textRenderer.trimToWidth(m.title, cardW() - 46);
             textRenderer.drawWithShadow(ms, name, cx + 9, cy + 12, m.on() ? TEXT : MUTED);
@@ -143,9 +148,8 @@ public class MenuScreen extends Screen {
             round(ms, sx, sy, 22, 11, 5, m.on() ? accent : OFF);
             round(ms, m.on() ? sx + 12 : sx + 2, sy + 2, 8, 7, 3, TEXT);
         }
-        GL11.glDisable(GL11.GL_SCISSOR_TEST);
+        disableScissor();
     }
-
     private void renderStyle(MatrixStack ms, int mx, int my, int accent) {
         Style.Data d = Style.data;
         int x = bodyX(), y = d.y + HEAD + 12, w = bodyW();
@@ -210,13 +214,14 @@ public class MenuScreen extends Screen {
         }
 
         if (tab == 0) {
-            int bx = bodyX(), by = bodyY(), bw = bodyW(), bh = bodyH();
-            if (!in(mx, my, bx, by, bw, bh)) return super.mouseClicked(mx, my, button);
-
+            int top = bodyY(), bottom = bodyY() + bodyH();
+            if (!in(mx, my, bodyX(), top, bodyW(), bodyH())) {
+                return super.mouseClicked(mx, my, button);
+            }
             Module[] all = Module.values();
             for (int i = 0; i < all.length; i++) {
                 int cx = cardX(i), cy = cardY(i);
-                if (cy + 32 < by || cy > by + bh) continue;
+                if (cy + 32 < top || cy > bottom) continue;
                 if (in(mx, my, cx, cy, cardW(), 32)) {
                     all[i].toggle();
                     return true;
@@ -245,3 +250,68 @@ public class MenuScreen extends Screen {
                     d.sat = 0.85F;
                     d.bri = 0.95F;
                     d.rainbow = false;
+                    Style.save();
+                    return true;
+                }
+                px += 28;
+            }
+        }
+        return super.mouseClicked(mx, my, button);
+    }
+
+    private void setSlider(double mx) {
+        Style.Data d = Style.data;
+        int bx = bodyX() + 100, bw = bodyW() - 100;
+        float v = (float) Math.max(0, Math.min(1, (mx - bx) / (double) (bw - 1)));
+        if (slider == 0) d.hue = v;
+        else if (slider == 1) d.sat = v;
+        else if (slider == 2) d.bri = v;
+        d.rainbow = false;
+    }
+
+    @Override
+    public boolean mouseDragged(double mx, double my, int button, double dx, double dy) {
+        Style.Data d = Style.data;
+        if (dragging) {
+            d.x = (int) (mx - grabX);
+            d.y = (int) (my - grabY);
+            clamp();
+            return true;
+        }
+        if (resizing) {
+            d.w = (int) Math.max(MIN_W, Math.min(mx - d.x, width - d.x));
+            d.h = (int) Math.max(MIN_H, Math.min(my - d.y, height - d.y));
+            clamp();
+            scroll = Math.min(scroll, maxScroll());
+            return true;
+        }
+        if (slider >= 0) {
+            setSlider(mx);
+            return true;
+        }
+        return super.mouseDragged(mx, my, button, dx, dy);
+    }
+
+    @Override
+    public boolean mouseReleased(double mx, double my, int button) {
+        if (dragging || resizing || slider >= 0) Style.save();
+        dragging = false;
+        resizing = false;
+        slider = -1;
+        return super.mouseReleased(mx, my, button);
+    }
+
+    @Override
+    public boolean mouseScrolled(double mx, double my, double amount) {
+        if (tab == 0) {
+            scroll = (int) Math.max(0, Math.min(maxScroll(), scroll - amount * 18));
+            return true;
+        }
+        return super.mouseScrolled(mx, my, amount);
+    }
+
+    @Override
+    public boolean isPauseScreen() {
+        return false;
+    }
+}
